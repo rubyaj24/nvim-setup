@@ -5,61 +5,51 @@ return {
     config = function()
       local alpha = require("alpha")
       local dashboard = require("alpha.themes.dashboard")
+      local cfg = require("config.startup_config")
       local open_tree_after_logo = false
 
-      local logo = {
-        "██████╗ ██╗   ██╗██████╗ ██╗   ██╗███╗   ██╗███████╗ ██████╗ ",
-        "██╔══██╗██║   ██║██╔══██╗╚██╗ ██╔╝████╗  ██║██╔════╝██╔═══██╗",
-        "██████╔╝██║   ██║██████╔╝ ╚████╔╝ ██╔██╗ ██║█████╗  ██║   ██║",
-        "██╔══██╗██║   ██║██╔══██╗  ╚██╔╝  ██║╚██╗██║██╔══╝  ██║   ██║",
-        "██║  ██║╚██████╔╝██████╔╝   ██║   ██║ ╚████║███████╗╚██████╔╝",
-        "╚═╝  ╚═╝ ╚═════╝ ╚═════╝    ╚═╝   ╚═╝  ╚═══╝╚══════╝ ╚═════╝ ",
-      }
-
+      local logo    = cfg.logo
       local spinner = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
-      local frames = {}
+      local frames  = {}
 
       local logo_char_lengths = {}
       local max_chars = 0
       for i, line in ipairs(logo) do
         local length = vim.fn.strchars(line)
         logo_char_lengths[i] = length
-        if length > max_chars then
-          max_chars = length
-        end
+        if length > max_chars then max_chars = length end
       end
 
       for step = 1, max_chars do
         local frame = { "" }
         for i, line in ipairs(logo) do
           local visible = math.min(step, logo_char_lengths[i])
-          local typed = vim.fn.strcharpart(line, 0, visible)
+          local typed   = vim.fn.strcharpart(line, 0, visible)
           local padding = string.rep(" ", logo_char_lengths[i] - visible)
           table.insert(frame, typed .. padding)
         end
         table.insert(frame, "")
         local icon = spinner[((step - 1) % #spinner) + 1]
-        table.insert(frame, "                          " .. icon .. " loading packages " .. icon)
+        local sub  = cfg.loading_text ~= "" and (icon .. " " .. cfg.loading_text .. " " .. icon) or ""
+        table.insert(frame, "                          " .. sub)
         table.insert(frames, frame)
       end
 
       local final_frame = { "" }
       vim.list_extend(final_frame, logo)
       table.insert(final_frame, "")
-      table.insert(final_frame, "                          ✓ done")
+      table.insert(final_frame, "                          " .. cfg.done_text)
 
       dashboard.section.header.val = frames[1]
 
-      dashboard.section.buttons.val = {
-        dashboard.button("f", "  Find file",    "<cmd>Telescope find_files<CR>"),
-        dashboard.button("g", "  Live grep",    "<cmd>Telescope live_grep<CR>"),
-        dashboard.button("r", "  Recent files", "<cmd>Telescope oldfiles<CR>"),
-        dashboard.button("o", "  Open folder",  "<cmd>OpenFolder<CR>"),
-        dashboard.button("c", "  Credits",      "<cmd>Credits<CR>"),
-        dashboard.button("e", "  New file",     "<cmd>ene<CR>"),
-        dashboard.button("q", "  Quit",         "<cmd>qa<CR>"),
-      }
+      -- buttons from config
+      local btns = {}
+      for _, b in ipairs(cfg.buttons) do
+        table.insert(btns, dashboard.button(b[1], b[2], b[3]))
+      end
+      dashboard.section.buttons.val = btns
 
+      -- recent files
       local recent_section = { type = "group", val = {} }
 
       local function build_recent()
@@ -67,7 +57,7 @@ return {
         local oldfiles = vim.v.oldfiles or {}
         local count = 0
         for _, file in ipairs(oldfiles) do
-          if count >= 5 then break end
+          if count >= cfg.recent_files_count then break end
           if vim.fn.filereadable(file) == 1 then
             count = count + 1
             local short = vim.fn.fnamemodify(file, ":~:.")
@@ -102,7 +92,7 @@ return {
         dashboard.section.footer,
       }
 
-      dashboard.section.footer.val = "made with ♥ by rubyaj24"
+      dashboard.section.footer.val = cfg.footer
       alpha.setup(dashboard.config)
 
       local function start_logo_animation(alpha_buf)
@@ -116,7 +106,7 @@ return {
           end
         end
 
-        timer:start(0, 35, vim.schedule_wrap(function()
+        timer:start(0, cfg.animation_speed_ms, vim.schedule_wrap(function()
           if not vim.api.nvim_buf_is_valid(alpha_buf) or vim.bo[alpha_buf].filetype ~= "alpha" then
             stop_animation()
             return
@@ -156,7 +146,7 @@ return {
               pcall(vim.cmd, "NvimTreeOpen")
               pcall(vim.cmd, "NvimTreeFocus")
               pcall(vim.api.nvim_buf_delete, event.buf, { force = true })
-            end, 2000)
+            end, cfg.dir_open_delay_ms)
           end
         end,
       })

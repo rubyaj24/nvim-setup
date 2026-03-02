@@ -24,4 +24,4 @@ Built with help from:
 
 ## Note
 
-If you want to add your own name/links here, edit this file and run `:Credits`.
+GitHub Repo : https://github.com/rubyaj24/nvim-setup

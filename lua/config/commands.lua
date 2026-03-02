@@ -84,40 +84,105 @@ vim.api.nvim_create_user_command("Keymaps", function()
     return
   end
 
-  local pickers = require("telescope.pickers")
-  local finders = require("telescope.finders")
-  local conf = require("telescope.config").values
+  local pickers    = require("telescope.pickers")
+  local finders    = require("telescope.finders")
+  local conf       = require("telescope.config").values
   local previewers = require("telescope.previewers")
+
+  -- full mode names
+  local mode_names = {
+    n = "Normal", i = "Insert", v = "Visual", x = "Visual (block)",
+    o = "Operator-pending", t = "Terminal", c = "Command",
+  }
+
+  -- derive a human-readable category from the key
+  local function get_category(lhs)
+    if lhs:match("^<leader>e")  then return "Explorer"
+    elseif lhs:match("^<leader>f") then return "Find / Telescope"
+    elseif lhs:match("^<leader>s") then return "Splits"
+    elseif lhs:match("^<leader>t") then return "Tabs"
+    elseif lhs:match("^<leader>g") then return "Git"
+    elseif lhs:match("^%[d") or lhs:match("^%]d") then return "Diagnostics"
+    elseif lhs:match("^<leader>d") or lhs:match("^<leader>q") then return "Diagnostics"
+    elseif lhs:match("^<leader>h") then return "Help"
+    elseif lhs:match("^<leader>l") then return "LSP"
+    elseif lhs:match("^<leader>o") then return "Open"
+    elseif lhs:match("^<leader>gg") then return "Git"
+    else return "General" end
+  end
+
+  -- wrap a string to lines of max `width` characters
+  local function wrap(text, width)
+    local lines = {}
+    local line = ""
+    for word in text:gmatch("%S+") do
+      if #line + #word + 1 > width then
+        if line ~= "" then table.insert(lines, line) end
+        line = word
+      else
+        line = line == "" and word or (line .. " " .. word)
+      end
+    end
+    if line ~= "" then table.insert(lines, line) end
+    return lines
+  end
 
   local all_keymaps = {}
   for _, mode in ipairs({ "n", "i", "v", "x", "o", "t", "c" }) do
     for _, km in ipairs(vim.api.nvim_get_keymap(mode)) do
       if km.desc and km.desc ~= "" then
         table.insert(all_keymaps, {
-          mode = mode,
-          lhs = km.lhs,
-          rhs = km.rhs or "",
-          desc = km.desc,
+          mode     = mode,
+          lhs      = km.lhs,
+          rhs      = km.rhs or "",
+          desc     = km.desc,
+          category = get_category(km.lhs),
         })
       end
     end
   end
 
   local previewer = previewers.new_buffer_previewer({
-    title = "Description",
+    title = "Details",
     define_preview = function(self, entry)
-      local km = entry.value
+      local km     = entry.value
+      local buf    = self.state.bufnr
+      local width  = vim.api.nvim_win_get_width(self.state.winid) - 6
+
+      local desc_lines = wrap(km.desc or "No description", width)
+
       local lines = {
         "",
-        "  Key    : " .. km.lhs,
-        "  Mode   : " .. km.mode,
+        "  Key       :  " .. km.lhs,
+        "  Mode      :  " .. (mode_names[km.mode] or km.mode),
+        "  Category  :  " .. km.category,
         "",
-        "  " .. (km.desc or "No description"),
-        "",
-        "  Action : " .. (km.rhs ~= "" and km.rhs or "(lua function)"),
+        "  What it does",
+        "  " .. string.rep("─", math.max(width - 2, 10)),
       }
-      vim.api.nvim_buf_set_lines(self.state.bufnr, 0, -1, false, lines)
-      vim.api.nvim_buf_add_highlight(self.state.bufnr, -1, "TelescopePreviewTitle", 4, 0, -1)
+      for _, dl in ipairs(desc_lines) do
+        table.insert(lines, "    " .. dl)
+      end
+      table.insert(lines, "")
+      table.insert(lines, "  Action")
+      table.insert(lines, "  " .. string.rep("─", math.max(width - 2, 10)))
+      local action = km.rhs ~= "" and km.rhs or "(Lua function)"
+      table.insert(lines, "    " .. action)
+      table.insert(lines, "")
+
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+
+      -- highlights
+      local function hl(ln, group) vim.api.nvim_buf_add_highlight(buf, -1, group, ln, 0, -1) end
+      hl(1, "Keyword")   -- Key
+      hl(2, "Keyword")   -- Mode
+      hl(3, "Keyword")   -- Category
+      hl(5, "Title")     -- "What it does"
+      hl(6, "Comment")   -- separator
+      for i = 7, 7 + #desc_lines - 1 do hl(i, "String") end
+      hl(7 + #desc_lines + 1, "Title")   -- "Action"
+      hl(7 + #desc_lines + 2, "Comment") -- separator
+      hl(7 + #desc_lines + 3, "Number")  -- action value
     end,
   })
 
@@ -127,17 +192,17 @@ vim.api.nvim_create_user_command("Keymaps", function()
       results = all_keymaps,
       entry_maker = function(km)
         return {
-          value = km,
-          display = string.format(" [%s]  %-22s  %s", km.mode, km.lhs, km.desc),
-          ordinal = km.lhs .. " " .. km.desc,
+          value   = km,
+          display = string.format(" [%s]  %-24s  %s", km.mode, km.lhs, km.desc),
+          ordinal = km.lhs .. " " .. km.desc .. " " .. km.category,
         }
       end,
     }),
-    sorter = conf.generic_sorter({}),
+    sorter    = conf.generic_sorter({}),
     previewer = previewer,
   }):find()
 end, {
-  desc = "Show keymaps with description preview",
+  desc = "Show keymaps with detailed description preview",
 })
 
 vim.api.nvim_create_user_command("Credits", function()
@@ -369,6 +434,9 @@ end, {
   desc = "Open folder with fuzzy search and switch working directory",
 })
 
-vim.keymap.set("n", "<leader>hk", "<cmd>Keymaps<CR>", { desc = "Help keymaps" })
-vim.keymap.set("n", "<leader>hc", "<cmd>Credits<CR>", { desc = "Help credits" })
-vim.keymap.set("n", "<leader>of", "<cmd>OpenFolder<CR>", { desc = "Open folder" })
+vim.keymap.set("n", "<leader>hk", "<cmd>Keymaps<CR>", { desc = "Open Keymaps browser with full descriptions" })
+vim.keymap.set("n", "<leader>hc", "<cmd>Credits<CR>", { desc = "Show credits and acknowledgements popup" })
+vim.keymap.set("n", "<leader>of", "<cmd>OpenFolder<CR>", { desc = "Fuzzy-search and open a folder as project root" })
+vim.keymap.set("n", "<leader>ft", function()
+  require("telescope.builtin").colorscheme({ enable_preview = true })
+end, { desc = "Pick and preview a colour theme with live preview" })
