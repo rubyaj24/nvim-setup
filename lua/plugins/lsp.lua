@@ -9,9 +9,9 @@ return {
     "WhoIsSethDaniel/mason-tool-installer.nvim",
     dependencies = { "williamboman/mason.nvim" },
     opts = {
-      ensure_installed = { "lazygit" },
+      ensure_installed = {},
       auto_update = false,
-      run_on_start = true,
+      run_on_start = false,
     },
   },
   {

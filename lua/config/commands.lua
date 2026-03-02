@@ -141,9 +141,108 @@ end, {
 })
 
 vim.api.nvim_create_user_command("Credits", function()
-  open_doc_overlay(credits_doc, "Credits")
+  if vim.fn.filereadable(credits_doc) == 0 then
+    vim.notify("Credits file not found", vim.log.levels.WARN)
+    return
+  end
+
+  local raw = vim.fn.readfile(credits_doc)
+  local ui  = vim.api.nvim_list_uis()[1]
+
+  -- dimensions
+  local W    = math.min(70, ui.width - 4)
+  local H    = math.min(28, ui.height - 4)
+  local row  = math.floor((ui.height - H) / 2)
+  local col  = math.floor((ui.width  - W) / 2)
+
+  -- ── content buffer ───────────────────────────────────────────────────
+  local cbuf = vim.api.nvim_create_buf(false, true)
+  local content = { "" }
+  local hl_regions = {}   -- { line, col_start, col_end, hl_group }
+
+  for _, line in ipairs(raw) do
+    if line:match("^# ") then
+      -- h1 → centered title-like line
+      local t = line:sub(3)
+      local pad = math.floor((W - 2 - #t) / 2)
+      local padded = string.rep(" ", pad) .. t
+      table.insert(hl_regions, { #content, 0, -1, "Title" })
+      table.insert(content, padded)
+      table.insert(content, "")
+    elseif line:match("^## ") then
+      local t = "  " .. line:sub(4)
+      table.insert(hl_regions, { #content, 0, -1, "Keyword" })
+      table.insert(content, t)
+      table.insert(hl_regions, { #content, 0, -1, "Comment" })
+      table.insert(content, "  " .. string.rep("─", W - 6))
+      table.insert(content, "")
+    elseif line:match("^%- ") then
+      table.insert(hl_regions, { #content, 2, 3, "Special" })
+      table.insert(content, "  • " .. line:sub(3))
+    elseif line == "" then
+      table.insert(content, "")
+    else
+      table.insert(content, "  " .. line)
+    end
+  end
+  table.insert(content, "")
+
+  vim.api.nvim_buf_set_lines(cbuf, 0, -1, false, content)
+  vim.bo[cbuf].modifiable = false
+  vim.bo[cbuf].bufhidden  = "wipe"
+  vim.bo[cbuf].buftype    = "nofile"
+
+  for _, r in ipairs(hl_regions) do
+    pcall(vim.api.nvim_buf_add_highlight, cbuf, -1, r[4], r[1], r[2], r[3])
+  end
+
+  -- ── footer buffer ─────────────────────────────────────────────────────
+  local fbuf = vim.api.nvim_create_buf(false, true)
+  local hint = "  [q / Esc] close   [j/k] scroll   [g/G] top/bottom  "
+  vim.api.nvim_buf_set_lines(fbuf, 0, -1, false, { hint })
+  vim.bo[fbuf].modifiable = false
+  vim.bo[fbuf].bufhidden  = "wipe"
+  vim.bo[fbuf].buftype    = "nofile"
+
+  -- ── windows ───────────────────────────────────────────────────────────
+  local cwin = vim.api.nvim_open_win(cbuf, true, {
+    relative   = "editor",
+    width      = W,
+    height     = H - 2,
+    row        = row,
+    col        = col,
+    style      = "minimal",
+    border     = { "╭","─","╮","│","┤","─","├","│" },
+    title      = "  Credits  ",
+    title_pos  = "center",
+  })
+  vim.wo[cwin].cursorline  = true
+  vim.wo[cwin].scrolloff   = 3
+  vim.wo[cwin].wrap        = false
+  vim.api.nvim_set_option_value("winhl", "Normal:Normal,CursorLine:Visual,FloatBorder:FloatBorder", { win = cwin })
+
+  local fwin = vim.api.nvim_open_win(fbuf, false, {
+    relative   = "editor",
+    width      = W,
+    height     = 1,
+    row        = row + H - 1,
+    col        = col,
+    style      = "minimal",
+    border     = { "├","─","┤","│","╯","─","╰","│" },
+    focusable  = false,
+    zindex     = 50,
+  })
+  vim.api.nvim_set_option_value("winhl", "Normal:Comment,FloatBorder:FloatBorder", { win = fwin })
+
+  local function close()
+    if vim.api.nvim_win_is_valid(cwin) then vim.api.nvim_win_close(cwin, true) end
+    if vim.api.nvim_win_is_valid(fwin) then vim.api.nvim_win_close(fwin, true) end
+  end
+
+  vim.keymap.set("n", "q",   close, { buffer = cbuf, silent = true, nowait = true })
+  vim.keymap.set("n", "<Esc>", close, { buffer = cbuf, silent = true, nowait = true })
 end, {
-  desc = "Show credits overlay",
+  desc = "Show credits in lazygit-style popup",
 })
 
 vim.api.nvim_create_user_command("OpenFolder", function()
