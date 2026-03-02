@@ -208,6 +208,45 @@ Run `:Keymaps` or press `<leader>hk` for the full searchable list.
 
 ---
 
+## Troubleshooting
+
+### Icons showing as boxes or question marks (□ / ?)
+
+**Issue:** Dev icons in NvimTree, bufferline, lualine, and the startup dashboard render as empty boxes or `?` characters.
+
+**Cause:** The Nerd Font is installed on the system but the terminal emulator is not configured to use it. Without a Nerd Font active in the terminal, icon codepoints outside the standard ASCII range cannot be rendered.
+
+**Resolution (Windows Terminal):**
+
+Open Windows Terminal settings (`Ctrl+,`) → go to **Profiles → Defaults → Appearance** → set **Font face** to `JetBrainsMono Nerd Font`, then restart the terminal.
+
+Or apply it directly via the settings file:
+
+```powershell
+$path = "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
+$json = Get-Content $path -Raw | ConvertFrom-Json
+$json.profiles.defaults | Add-Member -NotePropertyName 'font' -NotePropertyValue ([PSCustomObject]@{ face = "JetBrainsMono Nerd Font"; size = 12 }) -Force
+$json | ConvertTo-Json -Depth 20 | Set-Content $path -Encoding UTF8
+```
+
+Restart Windows Terminal after running the command.
+
+**Resolution (macOS — iTerm2):**
+
+Preferences → Profiles → Text → Font → select `JetBrainsMono Nerd Font`.
+
+**Resolution (Linux — any terminal):**
+
+Set the terminal font to `JetBrainsMono Nerd Font` in its preferences, or if using a config file (e.g. Alacritty):
+
+```yaml
+font:
+  normal:
+    family: "JetBrainsMono Nerd Font"
+```
+
+---
+
 ## Credits
 
 See `:Credits` or [CREDITS.md](CREDITS.md)
